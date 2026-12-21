@@ -75,8 +75,7 @@ def fig_to_html_block(fig, index: int) -> str:
             f'<div class="chart-card">'
             f'<h3>Chart {index}</h3>'
             f'<img src="data:image/png;base64,{b64}" '
-            f'alt="Chart {index}" '
-            f'style="max-width:100%;height:auto;border:1px solid #d1d5db;border-radius:8px;" />'
+            f'alt="Chart {index}" />'
             f'</div>'
         )
     except Exception:
@@ -102,13 +101,6 @@ def build_complete_data_report_html(file_name: str, question: str, result: dict)
             + result["result_df"].to_html(index=False, border=1)
         )
 
-    code_section = ""
-    if result.get("code"):
-        code_section = (
-            "<h2>Generated Python Code</h2>\n"
-            f"<pre><code>{html.escape(str(result['code']))}</code></pre>"
-        )
-
     report = f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -119,9 +111,9 @@ def build_complete_data_report_html(file_name: str, question: str, result: dict)
     h1, h2, h3 {{ color: #111827; }}
     .meta {{ background: #f9fafb; border: 1px solid #e5e7eb; padding: 14px; border-radius: 8px; margin-bottom: 20px; }}
     .chart-card {{ margin: 18px 0; }}
+    .chart-card img {{ max-width: 100%; max-height: 460px; width: auto; height: auto; object-fit: contain; border: 1px solid #d1d5db; border-radius: 8px; }}
     table {{ border-collapse: collapse; width: 100%; margin: 14px 0; }}
     th, td {{ padding: 8px 12px; text-align: left; border: 1px solid #d1d5db; }}
-    pre {{ background: #f3f4f6; padding: 14px; border-radius: 8px; overflow-x: auto; }}
   </style>
 </head>
 <body>
@@ -135,7 +127,6 @@ def build_complete_data_report_html(file_name: str, question: str, result: dict)
   <p>{html.escape(str(result.get('insight') or '')).replace(chr(10), '<br/>')}</p>
   {charts_section}
   {table_section}
-  {code_section}
 </body>
 </html>"""
     return report.encode("utf-8")
