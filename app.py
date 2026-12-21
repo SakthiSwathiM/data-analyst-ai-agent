@@ -1,3 +1,5 @@
+import base64
+import html
 import io
 import os
 import pandas as pd
@@ -56,44 +58,112 @@ def answer_from_document(text: str, question: str) -> str:
     return response.text or "No response returned."
 
 
-def build_data_report_md(file_name: str, question: str, result: dict) -> str:
-    parts = [
-        "# Data Analysis Report",
-        f"- **File:** {file_name}",
-        f"- **Question:** {question}",
-        f"- **Attempts:** {result.get('attempts', 'N/A')}",
-        "",
-        "## Key Insights",
-        str(result.get("insight") or ""),
-        "",
-    ]
+def collect_figures(result: dict) -> list:
+    figs = []
+    if isinstance(result.get("figs"), (list, tuple)):
+        figs.extend([f for f in result["figs"] if f is not None])
+    if result.get("fig") is not None and result["fig"] not in figs:
+        figs.append(result["fig"])
+    return figs
+
+
+def fig_to_html_block(fig, index: int) -> str:
+    try:
+        png_bytes = fig.to_image(format="png", width=1100, height=550, scale=2)
+        b64 = base64.b64encode(png_bytes).decode("ascii")
+        return (
+            f'<div class="chart-card">'
+            f'<h3>Chart {index}</h3>'
+            f'<img src="data:image/png;base64,{b64}" '
+            f'alt="Chart {index}" '
+            f'style="max-width:100%;height:auto;border:1px solid #d1d5db;border-radius:8px;" />'
+            f'</div>'
+        )
+    except Exception:
+        # Fallback: embed interactive Plotly HTML if kaleido/Chromium is unavailable
+        try:
+            plotly_html = fig.to_html(full_html=False, include_plotlyjs="cdn")
+            return f'<div class="chart-card"><h3>Chart {index}</h3>{plotly_html}</div>'
+        except Exception:
+            return f'<div class="chart-card"><p>Chart {index} could not be exported.</p></div>'
+
+
+def build_complete_data_report_html(file_name: str, question: str, result: dict) -> bytes:
+    figs = collect_figures(result)
+    charts_section = ""
+    if figs:
+        blocks = [fig_to_html_block(fig, i + 1) for i, fig in enumerate(figs)]
+        charts_section = "<h2>Charts & Visualizations</h2>\n" + "\n".join(blocks)
+
+    table_section = ""
     if result.get("result_df") is not None:
-        parts.extend([
-            "## Result Table (CSV Preview)",
-            "```csv",
-            result["result_df"].to_csv(index=False).strip(),
-            "```",
-            "",
-        ])
+        table_section = (
+            "<h2>Result Table</h2>\n"
+            + result["result_df"].to_html(index=False, border=1)
+        )
+
+    code_section = ""
     if result.get("code"):
-        parts.extend([
-            "## Generated Python Code",
-            "```python",
-            str(result["code"]),
-            "```",
-        ])
-    return "\n".join(parts)
+        code_section = (
+            "<h2>Generated Python Code</h2>\n"
+            f"<pre><code>{html.escape(str(result['code']))}</code></pre>"
+        )
+
+    report = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Complete Analysis Report - {html.escape(file_name)}</title>
+  <style>
+    body {{ font-family: Arial, sans-serif; max-width: 1000px; margin: 32px auto; padding: 0 18px; color: #1f2937; }}
+    h1, h2, h3 {{ color: #111827; }}
+    .meta {{ background: #f9fafb; border: 1px solid #e5e7eb; padding: 14px; border-radius: 8px; margin-bottom: 20px; }}
+    .chart-card {{ margin: 18px 0; }}
+    table {{ border-collapse: collapse; width: 100%; margin: 14px 0; }}
+    th, td {{ padding: 8px 12px; text-align: left; border: 1px solid #d1d5db; }}
+    pre {{ background: #f3f4f6; padding: 14px; border-radius: 8px; overflow-x: auto; }}
+  </style>
+</head>
+<body>
+  <h1>Complete Data Analysis Report</h1>
+  <div class="meta">
+    <strong>File:</strong> {html.escape(file_name)}<br/>
+    <strong>Question:</strong> {html.escape(question)}<br/>
+    <strong>Attempts:</strong> {html.escape(str(result.get('attempts', 'N/A')))}
+  </div>
+  <h2>Key Insights</h2>
+  <p>{html.escape(str(result.get('insight') or '')).replace(chr(10), '<br/>')}</p>
+  {charts_section}
+  {table_section}
+  {code_section}
+</body>
+</html>"""
+    return report.encode("utf-8")
 
 
-def build_doc_report_md(file_name: str, question: str, answer: str) -> str:
-    return "\n".join([
-        "# Document Analysis Report",
-        f"- **File:** {file_name}",
-        f"- **Question:** {question}",
-        "",
-        "## Answer",
-        answer,
-    ])
+def build_complete_doc_report_html(file_name: str, question: str, answer: str) -> bytes:
+    report = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Document Report - {html.escape(file_name)}</title>
+  <style>
+    body {{ font-family: Arial, sans-serif; max-width: 960px; margin: 32px auto; padding: 0 18px; color: #1f2937; }}
+    h1, h2 {{ color: #111827; }}
+    .meta {{ background: #f9fafb; border: 1px solid #e5e7eb; padding: 14px; border-radius: 8px; margin-bottom: 20px; }}
+  </style>
+</head>
+<body>
+  <h1>Document Analysis Report</h1>
+  <div class="meta">
+    <strong>File:</strong> {html.escape(file_name)}<br/>
+    <strong>Question:</strong> {html.escape(question)}
+  </div>
+  <h2>Answer</h2>
+  <p>{html.escape(answer).replace(chr(10), '<br/>')}</p>
+</body>
+</html>"""
+    return report.encode("utf-8")
 
 
 uploaded_file = st.file_uploader(
@@ -146,30 +216,24 @@ if uploaded_file:
                 st.subheader("Key Insights")
                 st.write(result["insight"])
 
-                if result["fig"] is not None:
-                    st.plotly_chart(result["fig"], width="stretch")
+                for fig in collect_figures(result):
+                    st.plotly_chart(fig, width="stretch")
 
                 if result["result_df"] is not None:
                     st.dataframe(result["result_df"], width="stretch")
-                    csv_bytes = result["result_df"].to_csv(index=False).encode("utf-8")
-                    st.download_button(
-                        label="⬇️ Download Result Table (CSV)",
-                        data=csv_bytes,
-                        file_name=f"{base_name}_result.csv",
-                        mime="text/csv",
-                        key=f"dl_csv_{uploaded_file.name}",
-                    )
 
                 with st.expander("View Generated Python Code"):
                     st.code(result["code"], language="python")
 
-                report_md = build_data_report_md(uploaded_file.name, saved_question, result)
+                full_report_html = build_complete_data_report_html(
+                    uploaded_file.name, saved_question, result
+                )
                 st.download_button(
-                    label="⬇️ Download Analysis Report (Markdown)",
-                    data=report_md.encode("utf-8"),
-                    file_name=f"{base_name}_analysis_report.md",
-                    mime="text/markdown",
-                    key=f"dl_data_md_{uploaded_file.name}",
+                    label="⬇️ Download Full Analysis Report (HTML + Charts)",
+                    data=full_report_html,
+                    file_name=f"{base_name}_complete_report.html",
+                    mime="text/html",
+                    key=f"dl_complete_html_{uploaded_file.name}",
                 )
             else:
                 st.error("Agent could not complete the task after multiple retries.")
@@ -201,11 +265,13 @@ if uploaded_file:
             st.subheader("Answer")
             st.write(answer)
 
-            doc_report_md = build_doc_report_md(uploaded_file.name, saved_question, answer)
+            doc_report_html = build_complete_doc_report_html(
+                uploaded_file.name, saved_question, answer
+            )
             st.download_button(
-                label="⬇️ Download Document Report (Markdown)",
-                data=doc_report_md.encode("utf-8"),
-                file_name=f"{base_name}_document_report.md",
-                mime="text/markdown",
-                key=f"dl_doc_md_{uploaded_file.name}",
+                label="⬇️ Download Document Report (HTML)",
+                data=doc_report_html,
+                file_name=f"{base_name}_document_report.html",
+                mime="text/html",
+                key=f"dl_doc_html_{uploaded_file.name}",
             )
