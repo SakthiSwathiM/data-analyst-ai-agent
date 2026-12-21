@@ -1,3 +1,5 @@
+
+**Live App:** https://sakthi-data-analyst-ai.streamlit.app/
 # 📊 Autonomous Data Analyst AI Agent
 
 An end-to-end AI web app that loads CSV datasets, profiles schema & data quality, writes and executes Python/Pandas/Plotly code using the Gemini API, and self-corrects errors automatically.
@@ -15,7 +17,7 @@ An end-to-end AI web app that loads CSV datasets, profiles schema & data quality
 ```bash
 pip install -r requirements.txt
 streamlit run app.py
-**Live App:** https://sakthi-data-analyst-ai.streamlit.app/
+```
 
 ## Demo
-![Autonomous Data Analyst AI Agent Demo](Screenshot%202026-12-21%20113527.png)
+![Demo](Screenshot%202026-12-21%20113527.png)
