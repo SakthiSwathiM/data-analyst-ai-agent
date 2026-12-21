@@ -15,3 +15,7 @@ An end-to-end AI web app that loads CSV datasets, profiles schema & data quality
 ```bash
 pip install -r requirements.txt
 streamlit run app.py
+**Live App:** https://sakthi-data-analyst-ai.streamlit.app/
+
+## Demo
+![Autonomous Data Analyst AI Agent Demo](Screenshot%202026-12-21%20113527.png)
