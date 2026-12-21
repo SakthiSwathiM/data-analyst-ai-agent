@@ -7,9 +7,39 @@ st.set_page_config(page_title="Data Analyst AI Agent", page_icon="📊", layout=
 st.title("📊 Autonomous Data Analyst AI Agent")
 st.caption("Upload any CSV dataset, inspect its profile, and ask questions in plain English.")
 
-uploaded_file = st.file_uploader("Upload a CSV file", type=["csv"])
+uploaded_file = st.file_uploader(
+    "Upload a file",
+    type=["csv", "xlsx", "xls", "pdf", "docx", "txt", "json"],
+)
 
 if uploaded_file:
+    import io
+import pandas as pd
+from pypdf import PdfReader
+from docx import Document
+
+def load_uploaded_file(uploaded_file):
+    name = uploaded_file.name.lower()
+    raw_bytes = uploaded_file.getvalue()
+
+    if name.endswith(".csv"):
+        return "dataframe", pd.read_csv(io.BytesIO(raw_bytes))
+    if name.endswith((".xlsx", ".xls")):
+        return "dataframe", pd.read_excel(io.BytesIO(raw_bytes))
+    if name.endswith(".json"):
+        return "dataframe", pd.read_json(io.BytesIO(raw_bytes))
+    if name.endswith(".pdf"):
+        reader = PdfReader(io.BytesIO(raw_bytes))
+        text = "\n".join((page.extract_text() or "") for page in reader.pages)
+        return "text", text
+    if name.endswith(".docx"):
+        doc = Document(io.BytesIO(raw_bytes))
+        text = "\n".join(p.text for p in doc.paragraphs if p.text.strip())
+        return "text", text
+    if name.endswith(".txt"):
+        return "text", raw_bytes.decode("utf-8", errors="replace")
+
+    return "text", raw_bytes.decode("utf-8", errors="replace")
     df = pd.read_csv(uploaded_file)
     profile = profile_dataset(df)
 
