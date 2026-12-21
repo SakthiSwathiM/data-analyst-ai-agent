@@ -56,6 +56,46 @@ def answer_from_document(text: str, question: str) -> str:
     return response.text or "No response returned."
 
 
+def build_data_report_md(file_name: str, question: str, result: dict) -> str:
+    parts = [
+        "# Data Analysis Report",
+        f"- **File:** {file_name}",
+        f"- **Question:** {question}",
+        f"- **Attempts:** {result.get('attempts', 'N/A')}",
+        "",
+        "## Key Insights",
+        str(result.get("insight") or ""),
+        "",
+    ]
+    if result.get("result_df") is not None:
+        parts.extend([
+            "## Result Table (CSV Preview)",
+            "```csv",
+            result["result_df"].to_csv(index=False).strip(),
+            "```",
+            "",
+        ])
+    if result.get("code"):
+        parts.extend([
+            "## Generated Python Code",
+            "```python",
+            str(result["code"]),
+            "```",
+        ])
+    return "\n".join(parts)
+
+
+def build_doc_report_md(file_name: str, question: str, answer: str) -> str:
+    return "\n".join([
+        "# Document Analysis Report",
+        f"- **File:** {file_name}",
+        f"- **Question:** {question}",
+        "",
+        "## Answer",
+        answer,
+    ])
+
+
 uploaded_file = st.file_uploader(
     "Upload a file",
     type=["csv", "xlsx", "xls", "pdf", "docx", "txt", "json"],
@@ -67,6 +107,8 @@ if uploaded_file:
     except Exception as e:
         st.exception(e)
         st.stop()
+
+    base_name = os.path.splitext(uploaded_file.name)[0]
 
     if kind == "dataframe":
         df = content
@@ -88,9 +130,16 @@ if uploaded_file:
             placeholder="e.g., What are the top 5 categories by revenue? Show a bar chart.",
         )
 
+        data_state_key = f"data_result_{uploaded_file.name}"
         if st.button("Run Analysis", type="primary") and question:
             with st.spinner("Agent is analyzing data and writing code..."):
                 result = run_analysis_agent(df, profile, question)
+            st.session_state[data_state_key] = {"question": question, "result": result}
+
+        saved = st.session_state.get(data_state_key)
+        if saved:
+            result = saved["result"]
+            saved_question = saved["question"]
 
             if result["success"]:
                 st.success(f"Completed in {result['attempts']} attempt(s).")
@@ -102,9 +151,26 @@ if uploaded_file:
 
                 if result["result_df"] is not None:
                     st.dataframe(result["result_df"], width="stretch")
+                    csv_bytes = result["result_df"].to_csv(index=False).encode("utf-8")
+                    st.download_button(
+                        label="⬇️ Download Result Table (CSV)",
+                        data=csv_bytes,
+                        file_name=f"{base_name}_result.csv",
+                        mime="text/csv",
+                        key=f"dl_csv_{uploaded_file.name}",
+                    )
 
                 with st.expander("View Generated Python Code"):
                     st.code(result["code"], language="python")
+
+                report_md = build_data_report_md(uploaded_file.name, saved_question, result)
+                st.download_button(
+                    label="⬇️ Download Analysis Report (Markdown)",
+                    data=report_md.encode("utf-8"),
+                    file_name=f"{base_name}_analysis_report.md",
+                    mime="text/markdown",
+                    key=f"dl_data_md_{uploaded_file.name}",
+                )
             else:
                 st.error("Agent could not complete the task after multiple retries.")
                 st.code(result["error"], language="text")
@@ -119,11 +185,27 @@ if uploaded_file:
             placeholder="e.g., Summarize the key points or list eligible candidates.",
         )
 
+        doc_state_key = f"doc_result_{uploaded_file.name}"
         if st.button("Analyze Document", type="primary") and question:
             if not text.strip():
                 st.warning("No readable text could be extracted from this file (it may be scanned images).")
             else:
                 with st.spinner("Reading document with Gemini..."):
                     answer = answer_from_document(text, question)
-                st.subheader("Answer")
-                st.write(answer)
+                st.session_state[doc_state_key] = {"question": question, "answer": answer}
+
+        saved_doc = st.session_state.get(doc_state_key)
+        if saved_doc:
+            answer = saved_doc["answer"]
+            saved_question = saved_doc["question"]
+            st.subheader("Answer")
+            st.write(answer)
+
+            doc_report_md = build_doc_report_md(uploaded_file.name, saved_question, answer)
+            st.download_button(
+                label="⬇️ Download Document Report (Markdown)",
+                data=doc_report_md.encode("utf-8"),
+                file_name=f"{base_name}_document_report.md",
+                mime="text/markdown",
+                key=f"dl_doc_md_{uploaded_file.name}",
+            )
